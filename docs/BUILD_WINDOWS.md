@@ -83,9 +83,15 @@ Sửa xong chạy lại build. (Cần internet lúc **build** để tải gói W
 
 ---
 
-## Không có máy Windows? — Dùng GitHub Actions (build trên cloud) ✅
+## Dùng GitHub Actions (build trên cloud) ✅ — cả Windows + macOS
 
-Đã có sẵn workflow: **`.github/workflows/build-windows.yml`** — build trên runner Windows của GitHub rồi cho tải bộ cài về. **Dùng được với tài khoản GitHub Free.**
+Đã có sẵn workflow: **`.github/workflows/build.yml`** — build song song trên runner Windows **và** macOS của GitHub rồi cho tải bộ cài về (matrix). **Dùng được với tài khoản GitHub Free.**
+
+Sản phẩm sau mỗi lần chạy (mục **Artifacts**):
+- `hs-code-checker-windows` → `.exe` (NSIS) + `.msi` (WiX)
+- `hs-code-checker-macos-arm64` → `.dmg` (Apple Silicon)
+
+> **macOS chưa ký số:** bản `.dmg` từ CI (và bản build tại máy) chưa có chữ ký Apple → mở lần đầu phải **chuột phải → Open** (hoặc gỡ cờ cách ly: `xattr -dr com.apple.quarantine "/Applications/HS Code Checker.app"`). Muốn ký hợp lệ cần tài khoản Apple Developer (99$/năm) — chi phí của Apple, không phải GitHub. Runner `macos-latest` là Apple Silicon (arm64); nếu cần bản Intel phải thêm target `x86_64-apple-darwin`.
 
 **Chi phí (tài khoản Free):**
 - Repo **public**: Actions **miễn phí không giới hạn phút**.

@@ -1,0 +1,60 @@
+name: Build Installers (Windows + macOS)
+
+# Chạy khi:
+#  - Bấm "Run workflow" trong tab Actions (workflow_dispatch), hoặc
+#  - Đẩy tag dạng v* (ví dụ v0.1.0) lên repo.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact_name: hs-code-checker-windows
+            artifact_path: |
+              src-tauri/target/release/bundle/nsis/*.exe
+              src-tauri/target/release/bundle/msi/*.msi
+          - os: macos-latest
+            artifact_name: hs-code-checker-macos-arm64
+            artifact_path: |
+              src-tauri/target/release/bundle/dmg/*.dmg
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout mã nguồn
+        uses: actions/checkout@v5
+
+      - name: Cài Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Cài Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache biên dịch Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Cài dependencies frontend
+        run: npm ci
+
+      - name: Build + đóng gói (Tauri)
+        run: npm run tauri build
+
+      - name: Tải bộ cài lên artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_path }}
+          if-no-files-found: error
+          retention-days: 30

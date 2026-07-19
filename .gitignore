@@ -1,0 +1,26 @@
+# dependencies
+node_modules/
+dist/
+
+# rust / tauri
+src-tauri/target/
+src-tauri/gen/
+
+# real customs data — never commit (see docs/05_TEST_PLAN.md §1)
+# Chặn TOÀN BỘ testdata: dossier gốc, synthetic, và expected/*.json (đều chứa
+# dữ liệu thật). CI build không cần thư mục này.
+testdata/
+
+# tài liệu nghiệp vụ nội bộ (đúc kết từ hồ sơ thật) — không đẩy lên remote
+customs-checker-docs/
+
+# gói mã nguồn tạm + tooling cục bộ
+HSCodeChecker-src.zip
+.harness-mem/
+.claude/
+
+# os / editor
+.DS_Store
+*.log
+.idea/
+.vscode/

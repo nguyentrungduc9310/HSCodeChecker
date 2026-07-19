@@ -1,0 +1,60 @@
+{
+  "declaration": {
+    "sheet": 0,
+    "headerRow": 1,
+    "cols": {
+      "stt": 0,
+      "maHang": 1,
+      "tenHang": 2,
+      "maHs": 3,
+      "luong": 5,
+      "dvt": 6,
+      "donGia": 9,
+      "triGia": 12
+    },
+    "maLieuRegex": "(08(?:\\.\\d+)+)\\s*$"
+  },
+  "map": {
+    "sheet": "Sheet1",
+    "headerRow": 1,
+    "cols": {
+      "maLieu": 1,
+      "maHaiQuan": 2,
+      "tenKhaiBao": 6,
+      "dvt": 7,
+      "hsCode": 8,
+      "model": 10
+    }
+  },
+  "invoice": {
+    "sheet": "发票",
+    "headerRow": 18,
+    "invoiceNoCell": "E6",
+    "cols": {
+      "no": 0,
+      "materialCode": 1,
+      "model": 3,
+      "quantity": 4,
+      "unit": 5,
+      "unitPrice": 6,
+      "amount": 7
+    }
+  },
+  "unitGroups": [["PCE", "PCS", "PC"], ["MTR", "M"], ["SET", "SETS"]],
+  "mapDvtAllowed": ["CÁI", "CHIẾC", "BỘ", "CUỘN", "KG", "G", "TẤN", "M2", "M3", "LÍT", "L", "THÙNG", "HỘP", "TÚI", "BAO", "TỜ", "QUYỂN", "ĐÔI", "CON", "KIỆN", "GÓI"],
+  "modelUnitWords": ["mpa", "min", "mtr", "mm", "cm", "nl", "kg", "m"],
+  "numericPrecision": 4,
+  "mathTolerance": 0.01,
+  "rescueMinAlignment": 0.9,
+  "output": {
+    "highlightColor": "FFFF00",
+    "fixColor": "C6EFCE",
+    "noteColumn": {
+      "gapCols": 1,
+      "header": "Chú thích (đối chiếu)",
+      "fill": "FCE4D6",
+      "fontColor": "C00000",
+      "width": 62
+    }
+  }
+}

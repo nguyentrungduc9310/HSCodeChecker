@@ -1,0 +1,49 @@
+[package]
+name = "customs-checker"
+version = "0.1.0"
+description = "Đối chiếu tờ khai hải quan với Map mã và hóa đơn JSGJ"
+authors = ["Customs Checker"]
+edition = "2021"
+rust-version = "1.77"
+# Binary chính cho Tauri (tránh nhầm với bin "cli" của V2.8).
+default-run = "customs-checker"
+
+[lib]
+name = "customs_checker_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+# App GUI (Tauri) — binary chính.
+[[bin]]
+name = "customs-checker"
+path = "src/main.rs"
+
+# CLI headless V2.8 (không đóng gói vào .app).
+[[bin]]
+name = "cli"
+path = "src/bin/cli.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-store = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Engine
+calamine = "0.26"
+umya-spreadsheet = "2"
+rust_xlsxwriter = "0.79"
+regex = "1"
+thiserror = "2"
+pdf-extract = "0.12.0"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

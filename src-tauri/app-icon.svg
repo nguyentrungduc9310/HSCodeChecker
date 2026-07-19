@@ -1,0 +1,24 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2f6bff"/>
+      <stop offset="1" stop-color="#7aa0ff"/>
+    </linearGradient>
+  </defs>
+  <!-- Nen badge bo goc, gradient thuong hieu -->
+  <rect x="112" y="112" width="800" height="800" rx="184" fill="url(#bg)"/>
+  <!-- Khien trang (doi chieu / xac thuc) -->
+  <path fill="#ffffff" d="M512 302
+    C 468 326, 398 352, 348 358
+    C 334 360, 324 372, 324 386
+    L 324 548
+    C 324 654, 402 726, 508 766
+    C 510 767, 514 767, 516 766
+    C 622 726, 700 654, 700 548
+    L 700 386
+    C 700 372, 690 360, 676 358
+    C 626 352, 556 326, 512 302 Z"/>
+  <!-- Dau kiem -->
+  <path fill="none" stroke="#2f6bff" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"
+    d="M428 524 L492 588 L606 454"/>
+</svg>

@@ -4,8 +4,10 @@
 use std::collections::HashMap;
 
 use super::config::RuleConfig;
-use super::model::{Confidence, DeclarationRow, Finding, FindingCode, InvoiceRow, MapRow};
-use super::normalize::{extract_codes, normkey, unit_eq};
+use super::model::{
+    Confidence, DeclarationRow, Finding, FindingCode, FixKind, FixSuggestion, InvoiceRow, MapRow,
+};
+use super::normalize::{extract_codes, find_model_token, normkey, unit_eq};
 use super::reader::InvoicePool;
 
 /// Định dạng số kiểu Python `str(float)`: số nguyên → "986.0".
@@ -193,6 +195,64 @@ pub fn lot_alignment(decl_rows: &[DeclarationRow], pool: &InvoicePool) -> f64 {
         }
     }
     aligned as f64 / decl_rows.len() as f64
+}
+
+/// Cụm mở đầu "Mô tả" chuẩn trong Tên hàng (BUSINESS_RULES §cấu trúc:
+/// `Tên hàng + Model + Mô tả + . + Mã liệu`). Model nằm NGAY TRƯỚC cụm này.
+/// Nếu Mô tả thực tế khác, bổ sung marker ở đây (giữ chữ thường như trong file).
+const DESC_MARKERS: [&str; 1] = ["hàng mới"];
+
+/// Token trông giống MÃ MODEL: có ≥2 chữ cái ASCII và ≥1 chữ số (loại từ tiếng Việt,
+/// số thuần, ký tự lẻ). Vd "JL-30201", "XCJ110C" = model; "thép", "C", "55" = không.
+fn is_model_like(t: &str) -> bool {
+    t.chars().filter(|c| c.is_ascii_alphabetic()).count() >= 2
+        && t.chars().any(|c| c.is_ascii_digit())
+}
+
+/// Hai mã "cùng họ" nếu normkey chung tiền tố ≥2 ký tự (vd "JL-30201" ~ "JL-CZ-30201").
+fn related_code(a: &str, b: &str) -> bool {
+    normkey(a).chars().zip(normkey(b).chars()).take_while(|(x, y)| x == y).count() >= 2
+}
+
+/// Đặt model đúng `code` vào `ten` — trả `(chuỗi_mới, đã_replace)`.
+///
+/// Định vị theo CẤU TRÚC: model nằm ngay TRƯỚC cụm "Mô tả" (marker). Token cuối
+/// trước marker nếu là mã model cùng họ nhưng khác `code` → REPLACE; ngược lại INSERT
+/// trước marker. Không có marker → fallback: replace theo tiền tố, chèn trước Mã liệu, nối cuối.
+fn place_model(ten: &str, ml: Option<&str>, code: &str) -> (String, bool) {
+    if let Some(mp) = DESC_MARKERS.iter().filter_map(|m| ten.find(m)).min() {
+        let before = ten[..mp].trim_end();
+        let tok_start = before
+            .char_indices()
+            .rev()
+            .find(|(_, c)| c.is_whitespace())
+            .map(|(i, c)| i + c.len_utf8())
+            .unwrap_or(0);
+        let last_tok = &before[tok_start..];
+        let core = last_tok.trim_matches(|c: char| ",.;:()（）、".contains(c));
+        if !core.is_empty()
+            && is_model_like(core)
+            && related_code(core, code)
+            && normkey(core) != normkey(code)
+        {
+            // REPLACE: thay đúng token model sai (giữ nguyên dấu câu/khoảng trắng quanh nó).
+            let a = tok_start + last_tok.find(core).unwrap_or(0);
+            let b = a + core.len();
+            return (format!("{}{}{}", &ten[..a], code, &ten[b..]), true);
+        }
+        // INSERT ngay trước cụm Mô tả.
+        return (format!("{} {} {}", ten[..mp].trim_end(), code, &ten[mp..]), false);
+    }
+    // Không có marker Mô tả.
+    if let Some(tok) = find_model_token(ten, code) {
+        return (ten.replacen(&tok, code, 1), true);
+    }
+    if let Some(ml) = ml {
+        if let Some(pos) = ten.rfind(ml) {
+            return (format!("{} {} {}", ten[..pos].trim_end(), code, &ten[pos..]), false);
+        }
+    }
+    (format!("{} {}", ten.trim_end(), code), false)
 }
 
 pub fn run(
@@ -508,15 +568,37 @@ pub fn run(
                 .collect();
             if !miss.is_empty() {
                 let joined = miss.join(", ");
-                findings.push(Finding::row(
+                let orig = row.ten_hang.clone();
+                // Tính ten_hang sau sửa: mỗi code thiếu → thay token cùng họ (REPLACE) nếu có,
+                // ngược lại chèn model (INSERT). Luôn để người dùng duyệt (fix = MEDIUM ở FE).
+                let mut new_ten = orig.clone();
+                let mut any_replace = false;
+                for code in &miss {
+                    let (nt, rep) = place_model(&new_ten, row.ma_lieu.as_deref(), code);
+                    new_ten = nt;
+                    any_replace |= rep;
+                }
+                let has_fix = new_ten != orig;
+                let kind = if any_replace { FixKind::Replace } else { FixKind::Insert };
+                let mut f = Finding::row(
                     row,
                     FindingCode::ModelMissing,
                     format!("Thiếu Model: {joined} (hóa đơn ghi: \"{model_j}\")"),
                     &["ten_hang"],
                     Confidence::Heuristic,
-                    Some(joined),
-                    None,
-                ));
+                    // Có fix: hiện diff ten_hang cũ→mới; không thì giữ như cũ (chỉ liệt kê code).
+                    if has_fix { Some(new_ten.clone()) } else { Some(joined) },
+                    if has_fix { Some(orig.clone()) } else { None },
+                );
+                if has_fix {
+                    f.fix = Some(FixSuggestion {
+                        cell: "ten_hang".into(),
+                        old_value: orig,
+                        new_value: new_ten,
+                        kind,
+                    });
+                }
+                findings.push(f);
             }
         }
     }
@@ -706,6 +788,127 @@ mod tests {
             "không được báo MODEL_MISSING: {f:?}"
         );
         assert!(f.is_empty(), "kỳ vọng sạch: {f:?}");
+    }
+
+    /// PHẦN B: Thiếu Model — có model SAI cùng họ trong ten_hang → fix REPLACE.
+    #[test]
+    fn model_missing_replace_fix() {
+        let cfg = cfg();
+        let ml = "08.02.04.2794";
+        let ma = "JL-NL01";
+        let correct_model = "JL-CZ-30201";
+        // Tên hàng đang có model SAI "JL-CZ-30301"; Map khớp đúng chuỗi này (cô lập MODEL_MISSING).
+        let body = format!("Vòng đệm JL-CZ-30301 hàng mới 100%.{ml}");
+        let ten = format!("{ma}#&{body}");
+        let mut map: HashMap<String, MapRow> = HashMap::new();
+        map.insert(
+            ml.into(),
+            MapRow {
+                ma_hai_quan: ma.into(),
+                ten_khai_bao: body.clone(),
+                dvt: "PCE".into(),
+                hs_code: "8514900000".into(),
+                model: String::new(),
+            },
+        );
+        let mut d = decl("6", ml, &ten, 10.0, 1.0, 10.0);
+        d.ma_hang = ma.into();
+        let mut pool: InvoicePool = HashMap::new();
+        pool.insert(ml.into(), vec![inv(10.0, 1.0, 10.0, correct_model)]);
+
+        let f = run(&[d], &map, &mut pool, true, &cfg);
+        let m = f
+            .iter()
+            .find(|x| x.code == FindingCode::ModelMissing)
+            .expect("phải có MODEL_MISSING");
+        let fx = m.fix.as_ref().expect("phải có fix");
+        assert!(matches!(fx.kind, FixKind::Replace), "kind: {:?}", fx.kind);
+        assert!(fx.new_value.contains(correct_model), "new: {}", fx.new_value);
+        assert!(!fx.new_value.contains("JL-CZ-30301"), "còn model sai: {}", fx.new_value);
+        assert_eq!(fx.cell, "ten_hang");
+    }
+
+    /// PHẦN B (bug thực tế): model sai "JL-30201" (thiếu "CZ") → phải REPLACE, KHÔNG insert.
+    #[test]
+    fn model_missing_replace_short_prefix() {
+        let cfg = cfg();
+        let ml = "08.02.04.2014";
+        let ma = "JL-NL45";
+        let correct_model = "JL-CZ-30201";
+        let body = "Công tắc quá nhiệt, 55 độ C, JL-30201 hàng mới 100%.08.02.04.2014";
+        let ten = format!("{ma}#&{body}");
+        let mut map: HashMap<String, MapRow> = HashMap::new();
+        map.insert(
+            ml.into(),
+            MapRow {
+                ma_hai_quan: ma.into(),
+                ten_khai_bao: body.into(),
+                dvt: "PCE".into(),
+                hs_code: "8514900000".into(),
+                model: String::new(),
+            },
+        );
+        let mut d = decl("6", ml, &ten, 10.0, 1.0, 10.0);
+        d.ma_hang = ma.into();
+        let mut pool: InvoicePool = HashMap::new();
+        pool.insert(ml.into(), vec![inv(10.0, 1.0, 10.0, correct_model)]);
+
+        let f = run(&[d], &map, &mut pool, true, &cfg);
+        let fx = f
+            .iter()
+            .find(|x| x.code == FindingCode::ModelMissing)
+            .expect("có MODEL_MISSING")
+            .fix
+            .as_ref()
+            .expect("có fix");
+        assert!(matches!(fx.kind, FixKind::Replace), "phải REPLACE, kind: {:?}", fx.kind);
+        assert_eq!(
+            fx.new_value,
+            format!("{ma}#&Công tắc quá nhiệt, 55 độ C, {correct_model} hàng mới 100%.08.02.04.2014"),
+            "phải thay đúng model, không chèn thêm"
+        );
+        assert!(!fx.new_value.contains("JL-30201 "), "còn model sai: {}", fx.new_value);
+    }
+
+    /// PHẦN B: Thiếu Model — ten_hang CHƯA có model → fix INSERT (trước mã liệu).
+    #[test]
+    fn model_missing_insert_fix() {
+        let cfg = cfg();
+        let ml = "08.02.04.2794";
+        let ma = "JL-NL01";
+        let model = "JL-CZ-30201";
+        let body = format!("Vòng đệm chữ O hàng mới 100%.{ml}");
+        let ten = format!("{ma}#&{body}");
+        let mut map: HashMap<String, MapRow> = HashMap::new();
+        map.insert(
+            ml.into(),
+            MapRow {
+                ma_hai_quan: ma.into(),
+                ten_khai_bao: body.clone(),
+                dvt: "PCE".into(),
+                hs_code: "8514900000".into(),
+                model: String::new(),
+            },
+        );
+        let mut d = decl("7", ml, &ten, 10.0, 1.0, 10.0);
+        d.ma_hang = ma.into();
+        let mut pool: InvoicePool = HashMap::new();
+        pool.insert(ml.into(), vec![inv(10.0, 1.0, 10.0, model)]);
+
+        let f = run(&[d], &map, &mut pool, true, &cfg);
+        let m = f
+            .iter()
+            .find(|x| x.code == FindingCode::ModelMissing)
+            .expect("phải có MODEL_MISSING");
+        let fx = m.fix.as_ref().expect("phải có fix");
+        assert!(matches!(fx.kind, FixKind::Insert), "kind: {:?}", fx.kind);
+        assert!(fx.new_value.contains(model), "new: {}", fx.new_value);
+        // Model chèn ĐÚNG VỊ TRÍ: sau Tên hàng, TRƯỚC cụm "Mô tả" ("hàng mới") và trước Mã liệu.
+        let mp = fx.new_value.find(model).unwrap();
+        let dp = fx.new_value.find("hàng mới").unwrap();
+        let lp = fx.new_value.rfind(ml).unwrap();
+        assert!(mp < dp, "model phải nằm trước 'hàng mới': {}", fx.new_value);
+        assert!(dp < lp, "cấu trúc sai: {}", fx.new_value);
     }
 
     /// Mismatch tên hàng 1 ký tự → MAP_TEN_HANG (exact toàn chuỗi).

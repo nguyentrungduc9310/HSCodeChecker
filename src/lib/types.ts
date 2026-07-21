@@ -15,6 +15,16 @@ export interface FileInfo {
   error: string | null;
 }
 
+export type FixKind = "REPLACE" | "INSERT";
+
+/** Đề xuất sửa do engine tính sẵn (vd MODEL_MISSING). Frontend dùng lại. */
+export interface FixSuggestion {
+  cell: string;
+  oldValue: string;
+  newValue: string;
+  kind: FixKind;
+}
+
 export interface Finding {
   stt: string | null;
   excel_row: number | null;
@@ -25,6 +35,7 @@ export interface Finding {
   expected: string | null;
   actual: string | null;
   severity?: DiffSeverity | null;
+  fix?: FixSuggestion | null;
 }
 
 export interface SuppressKey {

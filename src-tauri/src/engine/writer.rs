@@ -442,6 +442,7 @@ mod tests {
             expected: Some("gia tri dung".into()),
             actual: Some("noi dung goc".into()),
             severity: None,
+            fix: None,
         }
     }
 

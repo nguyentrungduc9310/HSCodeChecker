@@ -16,10 +16,6 @@ export interface FixOp {
   stt: string | null;
 }
 
-/** V2.5: fix thuộc nhóm "typo ký tự" (an toàn nhất, cho phép Fix-all). */
-export const isTypoFix = (op: FixOp) =>
-  op.rule === "MAP_TEN_HANG" && op.severity === "TYPO_KYTU";
-
 // Chỉ các lỗi so với Map (giá trị đúng = master) mới auto-fix.
 const FIXABLE = ["MAP_MA_HANG", "MAP_TEN_HANG", "MAP_HS", "MAP_DVT"];
 const ML_RE = /08(?:\.\d+)+/;
@@ -60,6 +56,9 @@ export function planFixes(findings: Finding[]): FixOp[] {
     }
     if (code != null && dirty.has(code)) continue; // master bẩn → bỏ qua
 
+    const rowCells = new Set<string>(); // ô đã có fix trong dòng này (tránh xung đột)
+
+    // Fix so với Map (giá trị đúng = master).
     for (const f of fs) {
       if (!FIXABLE.includes(f.code) || f.expected == null || f.actual == null || f.cells.length === 0) {
         continue;
@@ -74,6 +73,25 @@ export function planFixes(findings: Finding[]): FixOp[] {
         severity: f.severity ?? null,
         stt: f.stt,
       });
+      rowCells.add(f.cells[0]);
+    }
+
+    // Fix do engine tính sẵn (vd MODEL_MISSING: replace/insert) — luôn "cần xem lại" (MEDIUM).
+    // Bỏ qua nếu ô đó đã có fix khác (vd MAP_TEN_HANG ghi đè cả ô ten_hang → thắng).
+    for (const f of fs) {
+      const fx = f.fix;
+      if (!fx || rowCells.has(fx.cell)) continue;
+      ops.push({
+        excelRow: row,
+        cell: fx.cell,
+        oldValue: fx.oldValue,
+        newValue: fx.newValue,
+        rule: f.code,
+        confidence: "MEDIUM",
+        severity: null,
+        stt: f.stt,
+      });
+      rowCells.add(fx.cell);
     }
   }
   return ops;

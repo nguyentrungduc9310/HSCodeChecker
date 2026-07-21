@@ -129,6 +129,10 @@ pub struct Finding {
     /// V2.3: chỉ set cho MAP_TEN_HANG (typo ký tự vs khác nội dung).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub severity: Option<DiffSeverity>,
+    /// Đề xuất sửa do engine tính sẵn (vd MODEL_MISSING: replace/insert).
+    /// Frontend dùng lại để tạo checkbox + diff. Luôn để người dùng duyệt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<FixSuggestion>,
 }
 
 /// Một thao tác sửa (Phase 2 auto-fix, SPECS §7.1). Frontend gửi xuống (camelCase).
@@ -144,6 +148,28 @@ pub struct FixOp {
     pub rule: String,
     #[serde(default)]
     pub stt: Option<String>,
+}
+
+/// Đề xuất sửa do engine tính sẵn (đính vào `Finding.fix`).
+/// Dùng cho lỗi mà giá trị đúng cần engine tính (vd Thiếu Model → replace/insert).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FixSuggestion {
+    /// Khóa trường ô cần sửa (hiện dùng "ten_hang").
+    pub cell: String,
+    pub old_value: String,
+    pub new_value: String,
+    pub kind: FixKind,
+}
+
+/// Loại thao tác sửa Model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum FixKind {
+    /// Đã có model nhưng sai → thay token cũ bằng model đúng.
+    Replace,
+    /// Chưa có model → chèn model vào ten_hang.
+    Insert,
 }
 
 impl Finding {
@@ -167,6 +193,7 @@ impl Finding {
             expected,
             actual,
             severity: None,
+            fix: None,
         }
     }
 
@@ -187,6 +214,38 @@ impl Finding {
             expected: None,
             actual,
             severity: None,
+            fix: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fix_suggestion_serializes_camel_and_screaming() {
+        let f = Finding {
+            stt: Some("6".into()),
+            excel_row: Some(7),
+            code: FindingCode::ModelMissing,
+            message: "Thiếu Model".into(),
+            cells: vec!["ten_hang".into()],
+            confidence: Confidence::Heuristic,
+            expected: Some("new".into()),
+            actual: Some("old".into()),
+            severity: None,
+            fix: Some(FixSuggestion {
+                cell: "ten_hang".into(),
+                old_value: "old".into(),
+                new_value: "new".into(),
+                kind: FixKind::Replace,
+            }),
+        };
+        let j = serde_json::to_string(&f).unwrap();
+        assert!(j.contains("\"oldValue\":\"old\""), "{j}");
+        assert!(j.contains("\"newValue\":\"new\""), "{j}");
+        assert!(j.contains("\"kind\":\"REPLACE\""), "{j}");
+        assert!(!j.contains("severity"), "severity None phải bị bỏ: {j}");
     }
 }

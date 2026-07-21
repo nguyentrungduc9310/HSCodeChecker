@@ -18,7 +18,7 @@ import { ConfidenceBadge } from "../components/ConfidenceBadge";
 import { CopyValue } from "../components/CopyValue";
 import { InlineDiff } from "../components/InlineDiff";
 import { IconCheck } from "../components/Icon";
-import { fixKey, isTypoFix, planFixes, type FixConfidence, type FixOp } from "../lib/fixplan";
+import { fixKey, planFixes, type FixConfidence, type FixOp } from "../lib/fixplan";
 
 const MONEY = ["INV_QTY", "INV_PRICE", "INV_AMOUNT"];
 
@@ -87,8 +87,7 @@ function Row({
       <span className="prob">
         {fixConf && (
           <span className={`tag ${fixConf === "HIGH" ? "map" : "model"}`}>
-            {vi.result.fixable}
-            {fixConf === "MEDIUM" ? " ?" : ""}
+            {vi.result.fixable} · {fixConf === "HIGH" ? vi.result.fixConfHigh : vi.result.fixConfMaybe}
           </span>
         )}
         {g.findings.map((f, i) => (
@@ -327,20 +326,23 @@ export function ResultScreen() {
             <span className="muted" style={{ marginRight: "auto", fontSize: 12.5 }}>
               {vi.result.fixSelected(selectedOps.length)}
             </span>
-            <button
-              className="btn"
-              onClick={() =>
-                setSelectedFixes(fixPlan.filter((o) => o.confidence === "HIGH").map(fixKey))
-              }
-            >
-              {vi.actions.selectAllHigh}
+            <button className="btn" onClick={() => setSelectedFixes(fixPlan.map(fixKey))}>
+              {vi.actions.selectAllFixable}
             </button>
-            {fixPlan.some(isTypoFix) && (
-              <button
-                className="btn"
-                onClick={() => setSelectedFixes(fixPlan.filter(isTypoFix).map(fixKey))}
-              >
-                {vi.actions.fixAllTypo}
+            {fixPlan.some((o) => o.confidence === "HIGH") &&
+              fixPlan.some((o) => o.confidence === "MEDIUM") && (
+                <button
+                  className="btn"
+                  onClick={() =>
+                    setSelectedFixes(fixPlan.filter((o) => o.confidence === "HIGH").map(fixKey))
+                  }
+                >
+                  {vi.actions.selectHighOnly}
+                </button>
+              )}
+            {selectedOps.length > 0 && (
+              <button className="btn btn-ghost" onClick={() => setSelectedFixes([])}>
+                {vi.actions.clearFixSel}
               </button>
             )}
             <button

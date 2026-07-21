@@ -109,6 +109,30 @@ pub fn extract_ma_lieu(ten_hang: &str, re: &Regex) -> Option<String> {
         .map(|m| m.as_str().to_string())
 }
 
+/// Tiền tố "họ" của mã: phần đầu tới trước chữ số đầu tiên
+/// (vd "JL-CZ-30201" → "JL-CZ-", "KF160" → "KF").
+fn family_prefix(code: &str) -> String {
+    code.chars().take_while(|c| !c.is_ascii_digit()).collect()
+}
+
+/// Tìm token model "cùng họ" với `expected` đang có trong `ten_hang` (⇒ case REPLACE).
+///
+/// - Cùng họ = bắt đầu bằng tiền tố họ của `expected` (vd cùng "JL-CZ-"),
+///   nhưng KHÁC `expected` (so theo [`normkey`]).
+/// - Trả `None` nếu tiền tố họ quá yếu (<2 chữ cái, tránh khớp bừa) hoặc
+///   không tìm thấy token cùng họ ⇒ engine sẽ chèn model (case INSERT).
+pub fn find_model_token(ten_hang: &str, expected: &str) -> Option<String> {
+    let prefix = family_prefix(expected);
+    if prefix.chars().filter(|c| c.is_ascii_alphabetic()).count() < 2 {
+        return None;
+    }
+    let pat = format!(r"(?i){}[0-9A-Za-z.\-]*", regex::escape(&prefix));
+    let re = Regex::new(&pat).ok()?;
+    let want = normkey(expected);
+    let cands: Vec<String> = re.find_iter(ten_hang).map(|m| m.as_str().to_string()).collect();
+    cands.into_iter().find(|t| normkey(t) != want)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,6 +170,25 @@ mod tests {
             Some("08.02.04.278")
         );
         assert_eq!(extract_ma_lieu("không có đuôi mã liệu", &re), None);
+    }
+
+    #[test]
+    fn find_model_token_cases() {
+        // REPLACE: có model cùng họ nhưng sai đuôi.
+        assert_eq!(
+            find_model_token("Vòng đệm JL-CZ-30301 chi tiết 08.02.04.241", "JL-CZ-30201")
+                .as_deref(),
+            Some("JL-CZ-30301")
+        );
+        // INSERT: không có token cùng họ (chỉ có mã liệu số).
+        assert_eq!(
+            find_model_token("Vòng đệm chữ O phi 1055.3 08.02.04.241", "JL-CZ-30201"),
+            None
+        );
+        // Không nhầm token khác họ.
+        assert_eq!(find_model_token("Ống JL-NL42 08.03.2761", "JL-CZ-30201"), None);
+        // Tiền tố họ quá yếu (<2 chữ) ⇒ None (để chèn, không đoán replace).
+        assert_eq!(find_model_token("M10 GB806 08.02.04.241", "M10GB806-1988"), None);
     }
 
     #[test]

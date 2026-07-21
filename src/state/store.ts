@@ -334,7 +334,7 @@ export const useStore = create<State>((set, get) => ({
     const d = s.lotOutcome?.declarations[s.activeDecl];
     if (!d) return;
     const target = await save({
-      defaultPath: `${dirOf(d.path)}/${baseNoExt(d.path)}_ketqua.xlsx`,
+      defaultPath: `${dirOf(d.path)}/${baseNoExt(d.path)}_ra_soat.xlsx`,
       filters: [{ name: "Excel", extensions: ["xlsx"] }],
     });
     if (!target) return;
@@ -422,7 +422,7 @@ export const useStore = create<State>((set, get) => ({
     const d = s.lotOutcome?.declarations[s.activeDecl];
     if (!d || ops.length === 0) return;
     const target = await save({
-      defaultPath: `${dirOf(d.path)}/${baseNoExt(d.path)}_fixed.xlsx`,
+      defaultPath: `${dirOf(d.path)}/${baseNoExt(d.path)}_da_sua.xlsx`,
       filters: [{ name: "Excel", extensions: ["xlsx"] }],
     });
     if (!target) return;
@@ -440,7 +440,7 @@ export const useStore = create<State>((set, get) => ({
     const d = s.lotOutcome?.declarations[s.activeDecl];
     if (!d) return;
     const target = await save({
-      defaultPath: `${dirOf(d.path)}/${baseNoExt(d.path)}_final.xlsx`,
+      defaultPath: `${dirOf(d.path)}/${baseNoExt(d.path)}_ban_nop.xlsx`,
       filters: [{ name: "Excel", extensions: ["xlsx"] }],
     });
     if (!target) return;
